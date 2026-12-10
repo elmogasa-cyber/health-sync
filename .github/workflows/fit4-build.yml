@@ -7,8 +7,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -20,9 +20,18 @@ jobs:
           import re
           base = Path('android/app/src/main/java/com/healthsync')
           def replace(s, old, new):
-              if s.count(old) != 1:
-                  raise RuntimeError(f'Unexpected upstream code: {old[:100]}')
-              return s.replace(old, new, 1)
+              count = s.count(old)
+              if count == 1:
+                  return s.replace(old, new, 1)
+              if count == 0 and '\n' in old and not old.endswith('\n'):
+                  # Match the same tokens, allowing upstream formatting differences.
+                  pattern = r'\s+'.join(re.escape(t) for t in old.strip().split())
+                  matches = list(re.finditer(pattern, s))
+                  if len(matches) == 1:
+                      m = matches[0]
+                      print(f'Formatting-only match: {old.strip()[:70]}')
+                      return s[:m.start()] + new.lstrip() + s[m.end():]
+              raise RuntimeError(f'Unexpected or ambiguous upstream code: {old[:100]}')
           p = base/'SyncWorker.kt'
           s = p.read_text()
           s = replace(s, '        setForeground(createForegroundInfo())', '''        val slot = inputData.getInt("slot_hour", -1)
@@ -64,11 +73,10 @@ jobs:
                           "fit4_${next.toLocalDate()}_$hour", ExistingWorkPolicy.KEEP, request)
                   }
           ''' + s[b:]
-          p.write_text(s.replace('Health Sync', 'FIT 4.0 Sync'))
+          p.write_text(s.replace('Health Sync', 'FIT 4.0 Sync').replace('health_data.json', 'fit4_zepp.json'))
           p = base/'MainActivity.kt'; s=p.read_text()
-          s=replace(s,'        refreshStatusDisplay()\n        findViewById<Button>(R.id.btnConnectHealth)', '''        refreshStatusDisplay()
-                  findViewById<Button>(R.id.btnSchedule).text = if (SyncWorker.isScheduled(this)) "Stop Auto Sync" else "Start Auto Sync (15:00 / 22:00)"
-                  findViewById<Button>(R.id.btnConnectHealth)''')
+          s=replace(s, 'findViewById<Button>(R.id.btnConnectHealth).setOnClickListener {', '''findViewById<Button>(R.id.btnSchedule).text = if (SyncWorker.isScheduled(this)) "Stop Auto Sync" else "Start Auto Sync (15:00 / 22:00)"
+                  findViewById<Button>(R.id.btnConnectHealth).setOnClickListener {''')
           s=replace(s, '                if (!healthManager.hasPermissions()) {\n                    updateStatus("Connect Health Connect before starting auto sync.")', '''                if (SyncWorker.isScheduled(this@MainActivity)) {
                               SyncWorker.stop(this@MainActivity)
                               findViewById<Button>(R.id.btnSchedule).text = "Start Auto Sync (15:00 / 22:00)"
