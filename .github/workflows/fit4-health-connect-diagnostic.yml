@@ -170,7 +170,7 @@ jobs:
           p.write_text(s)
           # Update Android toolchain only for this diagnostic build.
           p=Path('android/app/build.gradle.kts'); s=p.read_text()
-          s=replace(s,'compileSdk = 35','compileSdk = 36')
+          s=replace(s,'compileSdk = 35','compileSdk = 36\n    compileSdkExtension = 19')
           s=replace(s,'versionCode = 2','versionCode = 5')
           s=replace(s,'connect-client:1.1.0-alpha11','connect-client:1.2.0-alpha03')
           p.write_text(s)
@@ -195,8 +195,8 @@ jobs:
           gradle-version: ${{ steps.gradle_version.outputs.version }}
       - name: Configure Android SDK
         uses: android-actions/setup-android@v4
-      - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36"
+      - name: Install Android SDK 36 extension 19
+        run: sdkmanager "platforms;android-36-ext19"
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon :app:checkDebugAarMetadata :app:assembleDebug
